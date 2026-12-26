@@ -30,6 +30,7 @@ import { shortenAddress } from '@/utils/address'
 import { showInfo, showSuccess } from '@/utils/toast'
 import { useGroupStore } from '@/stores/groupStore'
 import { useUploadTaskStore } from '@/stores/uploadTaskStore'
+import ApplicationGrants from '../integrations/ApplicationGrants.vue'
 import GroupView from './components/GroupView.vue'
 import HomeOverlays from './components/HomeOverlays.vue'
 import FileTableView from './components/FileTableView.vue'
@@ -292,7 +293,7 @@ const SHARED_PATH_STORAGE_KEY = 'warehouse:sharedPath'
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'warehouse:sidebarCollapsed'
 type ViewKey = 'files' | 'recycle' | 'shareLink' | 'shareDirect' | 'sharedWithMe' | 'quotaManage' | 'group' | 'help'
 type ManagementSection = 'account' | 'keys' | 'adminUsers' | 'group'
-type CredentialTab = 'webdav' | 's3' | 'tool'
+type CredentialTab = 'webdav' | 's3' | 'tool' | 'applications'
 type AssetSpace = AssetSpaceInfo
 type ShareExpiryForm = {
   expiresValue: string
@@ -4950,13 +4951,49 @@ function syncViewportMode() {
 
 // 恢复文件
 async function recoverFile(item: RecycleItem) {
-  if (!(await confirmAction(`确定恢复 ${item.name} 吗？`, '恢复文件'))) return
+  if (!(await confirmAction(`确定恢复 ${item.name} 吗？`, '恢复项目'))) return
   try {
     await recycleApi.recover(item.hash)
-    fetchRecycle()
   } catch (error) {
-    showError(`恢复失败: ${String(error)}`)
+    if (!String(error).includes('recycle target already exists')) {
+      showError(`恢复失败: ${String(error)}`)
+      return
+    }
+
+    while (true) {
+      let newName = ''
+      try {
+        const result = await ElMessageBox.prompt(
+          `原路径已存在同名项目。请输入在原目录中使用的新名称。`,
+          '恢复时重命名',
+          {
+            confirmButtonText: '重命名并恢复',
+            cancelButtonText: '取消恢复',
+            inputValue: item.name,
+            inputPattern: /^(?=.*\S)(?!\.{1,2}$)[^/\\\u0000]+$/,
+            inputErrorMessage: '名称不能为空，且不能包含路径分隔符'
+          }
+        )
+        newName = String(result.value || '').trim()
+      } catch {
+        return
+      }
+
+      try {
+        await recycleApi.recover(item.hash, newName)
+        break
+      } catch (retryError) {
+        if (String(retryError).includes('recycle target already exists')) {
+          showError('该名称也已存在，请输入其他名称')
+          continue
+        }
+        showError(`恢复失败: ${String(retryError)}`)
+        return
+      }
+    }
   }
+  showSuccess('恢复成功')
+  await fetchRecycle()
 }
 
 // 永久删除文件
@@ -6865,7 +6902,7 @@ onBeforeUnmount(() => {
                 <div class="card-head">
                   <div>
                     <div class="card-title">密钥管理</div>
-                    <div class="card-subtitle">按协议分别管理 WebDAV 密钥和 S3 凭证</div>
+                    <div class="card-subtitle">管理访问凭证和已授权的社区应用</div>
                   </div>
                 </div>
                 <el-tabs v-model="credentialTab" class="credential-tabs">
@@ -6961,6 +6998,9 @@ onBeforeUnmount(() => {
                         </el-table-column>
                       </el-table>
                     </div>
+                  </el-tab-pane>
+                  <el-tab-pane label="应用授权" name="applications">
+                    <ApplicationGrants v-if="credentialTab === 'applications'" />
                   </el-tab-pane>
                   <el-tab-pane label="Warehouse Tool" name="tool" @click="fetchToolCredentials(true)">
                     <div class="credential-tab-head">

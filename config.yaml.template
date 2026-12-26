@@ -1,4 +1,15 @@
 # Warehouse Server Configuration Example
+#
+# Secret generation commands
+# --------------------------
+# Generate a new 32-byte Base64 key for an enabled S3 endpoint:
+#   openssl rand -base64 32
+# Generate a new 32-byte Base64 key for integration authorization exchanges:
+#   openssl rand -base64 32
+# Generate a Web3 JWT secret or a cluster forwarding secret:
+#   openssl rand -hex 32
+# Generate each key independently. Keep existing production keys stable.
+# Community applications register their exact callbacks in the Node app center.
 
 # Server Configuration
 server:
@@ -37,7 +48,7 @@ node:
   role: "cluster" # 集群成员角色；负责节点和副本节点按每个用户的存储归属分配
   advertise_url: "" # 当前节点对其他实例暴露的 internal 基地址，例如 http://127.0.0.1:6065
   login_node_id: "" # 可选，standalone 登录路由配置
-  forwarding_secret: "" # cluster 节点共用，建议通过 WEBDAV_NODE_FORWARDING_SECRET 提供
+  forwarding_secret: "" # cluster nodes share this value; generate with: openssl rand -hex 32
   replica_directory: "" # 可选，cluster 节点独立于 webdav.directory 的本地副本目录
   replica_interval: 10s
   replica_timeout: 15m
@@ -67,7 +78,7 @@ s3:
   cert_file: ""
   key_file: ""
   region: "us-east-1"
-  credential_master_key: "" # base64-encoded 32-byte key, required when S3 is enabled
+  credential_master_key: "" # required when enabled; generate with: openssl rand -base64 32
   read_timeout: 5m
   write_timeout: 5m
   idle_timeout: 60s
@@ -83,7 +94,7 @@ webdav:
 
 # Web3 Authentication Configuration
 web3:
-  jwt_secret: "your-super-secret-jwt-key-at-least-32-characters-long"
+  jwt_secret: "your-super-secret-jwt-key-at-least-32-characters-long" # replace; generate with: openssl rand -hex 32
   token_expiration: 24h
   refresh_token_expiration: 720h
   auto_create_on_challenge: true
@@ -114,25 +125,12 @@ identity:
   session_ttl: 5m
   identity_trust_dir: "/data/node"
 
-# Server-to-server integrations. Leave clients empty until an application is
-# registered. Secret hashes are base64(SHA-256(client secret)). Keep the AES
-# key in this Warehouse config file and protect the deployed file with mode
-# 0600. It must remain stable while integration exchange records are retained.
+# User-approved asset access for community applications. Uses identity.node_url
+# above to check the published app and its callback. No per-app secrets or list.
+# Leave the key empty to disable issuing new grants. Keep it stable on all nodes.
 integrations:
-  public_url: "https://warehouse.example"
-  exchange_master_key: "" # base64-encoded 32-byte key, required when clients are registered
-  clients: []
-  # Example registration:
-  # clients:
-  #   - id: "knowledge"
-  #     name: "Knowledge"
-  #     secret_hash: "<base64 SHA-256 digest>"
-  #     redirect_uris:
-  #       - "https://knowledge.example/warehouse/authorize/callback"
-  #       - "http://localhost:8002/warehouse/authorize/callback"
-  #     allowed_scopes:
-  #       - "asset:read"
-  #       - "asset:write"
+  public_url: "https://warehouse.example" # browser origin hosting /authorize
+  exchange_master_key: "" # generate with: openssl rand -base64 32
 
 # Email / Notification Delivery Configuration
 email:
